@@ -14,7 +14,9 @@ class MailThread(models.AbstractModel):
 
     def _ai_agent_maybe_trigger(self, message):
         self.ensure_one()
-        if message.message_type != "comment" or not message.body:
+        if message.message_type != "comment" or not (
+            message.body or message.attachment_ids
+        ):
             return
         agent = self._ai_agent_resolve(message)
         if not agent:

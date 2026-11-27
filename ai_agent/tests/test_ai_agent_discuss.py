@@ -1,6 +1,8 @@
 # Copyright 2026 SDi - Ángel Moya <amoya@sdi.es>
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+import base64
+
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.fields import Command
 from odoo.tools import mute_logger
@@ -124,6 +126,81 @@ class TestAiAgentConversations(AiAgentCase):
         self.agent.active = False
         self._post(channel, "Hola")
         self.assertFalse(self._session(channel))
+
+    def _post_attachments(self, channel, body, attachments):
+        attachments = (
+            self.env["ir.attachment"]
+            .with_user(self.human)
+            .create(
+                [
+                    dict(values, res_model="mail.compose.message", res_id=0)
+                    for values in attachments
+                ]
+            )
+        )
+        return channel.with_user(self.human).message_post(
+            body=body,
+            attachment_ids=attachments.ids,
+            message_type="comment",
+            subtype_xmlid="mail.mt_comment",
+        )
+
+    def test_attachment_without_text(self):
+        calls = []
+
+        def run(connection, **kwargs):
+            calls.append(kwargs["messages"])
+            return ("answer", 0, 0, 1)
+
+        channel = self._create_agent_channel()
+        image = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+        with self._patch_run(run):
+            self._post_attachments(
+                channel,
+                "",
+                [{"name": "pic.png", "datas": image, "mimetype": "image/png"}],
+            )
+            self._run_worker()
+        self.assertEqual(
+            calls[0][-1],
+            {
+                "role": "user",
+                "content": "",
+                "files": [
+                    {"name": "pic.png", "content": image, "mimetype": "image/png"}
+                ],
+            },
+        )
+
+    def test_document_attachment_as_indexed_text(self):
+        calls = []
+
+        def run(connection, **kwargs):
+            calls.append(kwargs["messages"])
+            return ("answer", 0, 0, 1)
+
+        channel = self._create_agent_channel()
+        with self._patch_run(run):
+            message = self._post_attachments(
+                channel,
+                "Summarize it",
+                [
+                    {
+                        "name": "offer.pdf",
+                        "raw": b"%PDF-1.4",
+                        "mimetype": "application/pdf",
+                    }
+                ],
+            )
+            message.attachment_ids.sudo().index_content = "Total 42 EUR"
+            self._run_worker()
+        file = calls[0][-1]["files"][0]
+        self.assertEqual(file["mimetype"], "text/plain")
+        self.assertEqual(
+            base64.b64decode(file["content"]).decode(),
+            "offer.pdf:\nTotal 42 EUR",
+        )
+        self.assertEqual(calls[0][-1]["content"], "Summarize it")
 
     def test_mention_on_document_still_enqueues(self):
         document = self.env["ai.agent.test.document"].create({"name": "Doc"})

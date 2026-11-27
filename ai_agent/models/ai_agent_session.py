@@ -1,6 +1,7 @@
 # Copyright 2026 SDi - Ángel Moya <amoya@sdi.es>
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+import base64
 import logging
 from contextlib import contextmanager
 from datetime import timedelta
@@ -191,7 +192,7 @@ class AiAgentSession(models.Model):
         # reasoning, errors) are notifications and never reach the AI.
         messages = thread.message_ids.filtered(
             lambda m: m.message_type == "comment"
-            and m.body
+            and (m.body or m.attachment_ids)
             and (
                 not until_message
                 or m.id <= until_message.id
@@ -200,11 +201,45 @@ class AiAgentSession(models.Model):
         ).sorted(key=lambda m: m.id)
         for message in messages:
             content = html2plaintext(message.body or "").strip()
-            if not content:
-                continue
             role = "assistant" if message.author_id == agent_partner else "user"
-            history.append({"role": role, "content": content})
+            # Only user messages can carry files for the AI
+            files = (
+                self._ai_attachment_files(message.attachment_ids)
+                if role == "user"
+                else []
+            )
+            if not content and not files:
+                continue
+            ai_message = {"role": role, "content": content}
+            if files:
+                ai_message["files"] = files
+            history.append(ai_message)
         return history
+
+    def _ai_attachment_files(self, attachments):
+        """The attachments of a message, as files of an AI message.
+
+        Images and plain text are sent as they are. Other documents are sent
+        as their indexed text when Odoo could extract it, as not every AI
+        system accepts documents, else as they are.
+        """
+        files = []
+        for attachment in attachments:
+            if not attachment.datas:
+                continue
+            mimetype = attachment.mimetype or "application/octet-stream"
+            text = attachment.index_content
+            if not mimetype.startswith(("image/", "text/")) and text:
+                mimetype = "text/plain"
+                content = base64.b64encode(
+                    f"{attachment.name}:\n{text}".encode()
+                ).decode()
+            else:
+                content = attachment.datas.decode()
+            files.append(
+                {"name": attachment.name, "content": content, "mimetype": mimetype}
+            )
+        return files
 
     def _get_tool_record(self, thread):
         self.ensure_one()
