@@ -6,7 +6,7 @@
         <field name="model">ai.tool</field>
         <field name="inherit_id" ref="ai_tool.ai_tool_form_view" />
         <field name="arch" type="xml">
-            <field name="read_only" position="after">
+            <field name="kind" position="after">
                 <field name="confirmation" />
             </field>
         </field>
@@ -16,7 +16,7 @@
         <field name="model">ai.tool</field>
         <field name="inherit_id" ref="ai_tool.ai_tool_list_view" />
         <field name="arch" type="xml">
-            <field name="read_only" position="after">
+            <field name="name" position="after">
                 <field name="confirmation" />
             </field>
         </field>
