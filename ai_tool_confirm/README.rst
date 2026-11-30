@@ -167,8 +167,8 @@ date as expired.
   confirmation.
 - Nobody can edit a request once made. If a module update changes what
   the tool executes, the request fails instead of running something
-  else. Administrators can only change the *Human Confirmation* of a
-  tool, not what the tool executes.
+  else. Administrators can change the name, description and *Human
+  Confirmation* of a tool, not what the tool executes.
 - The record is not frozen: it may change between the request and its
   approval, and the arguments were proposed for its state at request
   time. Check the record before approving a request that has waited for

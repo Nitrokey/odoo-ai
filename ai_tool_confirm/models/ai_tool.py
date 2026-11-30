@@ -64,12 +64,13 @@ class AiTool(models.Model):
                 tool.requires_confirmation = tool.confirmation == "always"
 
     def write(self, vals):
-        # Security: administrators get write access to decide on confirmation
-        # only. What a tool executes (model, function, kind, read-only flag)
-        # stays defined by code: data files are loaded as superuser.
-        if not self.env.su and set(vals) - {"confirmation"}:
+        # Security: what a tool executes (model, function, kind, read-only
+        # flag) stays defined by code: data files are loaded as superuser.
+        # Administrators can still change the rest, such as the confirmation
+        # or the name and description of a skill (ai_tool_skill).
+        if not self.env.su and set(vals) & self._get_execution_fields():
             raise AccessError(
-                self.env._("Only the human confirmation of AI tools can be changed.")
+                self.env._("What an AI tool executes cannot be changed.")
             )
         if "confirmation" in vals:
             # Audit: disabling the confirmation of a tool must leave a trace
@@ -80,6 +81,11 @@ class AiTool(models.Model):
                 self.env.uid,
             )
         return super().write(vals)
+
+    @api.model
+    def _get_execution_fields(self):
+        """Fields that define what a tool executes, set by code only."""
+        return {"model_id", "function_name", "kind", "read_only"}
 
     def _execute_tool(self, *args, record=None, **kwargs):
         token = running_tool.set(True)

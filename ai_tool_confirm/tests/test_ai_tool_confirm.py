@@ -842,14 +842,18 @@ class TestAiToolConfirm(AiToolConfirmCase):
         result = self.get_date.with_user(self.requester)._execute_tool()
         self.assertEqual(result["status"], "pending_confirmation")
 
-    def test_admin_only_changes_confirmation(self):
+    def test_admin_cannot_change_what_tool_executes(self):
         tool = self.post_message.with_user(self.admin)
         tool.write({"confirmation": "always"})
         self.assertEqual(self.post_message.confirmation, "always")
+        tool.write({"name": "AI Renamed", "description": "Renamed by an admin"})
+        self.assertEqual(self.post_message.name, "AI Renamed")
+        self.assertEqual(self.post_message.description, "Renamed by an admin")
         for vals in (
             {"function_name": "unlink"},
             {"read_only": True},
             {"kind": "generic"},
+            {"model_id": self.env.ref("base.model_res_users").id},
         ):
             with self.assertRaises(AccessError):
                 tool.write(vals)
